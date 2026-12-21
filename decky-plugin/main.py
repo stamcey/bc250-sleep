@@ -16,7 +16,7 @@ import zipfile
 
 import decky
 
-REPO = "superkeka/bc250-sleep"
+REPO = "stamcey/bc250-sleep"
 PACKAGE = os.path.join(decky.DECKY_PLUGIN_DIR, "package")
 DIR = "/etc/bc250-sleep"
 TOOL = os.path.join(DIR, "bc250-sleep")
@@ -155,6 +155,7 @@ class Plugin:
             "hibernation": "",
             "s3": "",
             "modules": "",
+            "xbox_adapter": "",
             "log": "",
         }
         if installed:
@@ -164,6 +165,7 @@ class Plugin:
             state["hibernation"] = st.get("hibernation", "")
             state["s3"] = st.get("S3 sleep", "")
             state["modules"] = st.get("modules", "")
+            state["xbox_adapter"] = st.get("Xbox adapter", "")
             state["log"] = "\n".join(_read(LOG).splitlines()[-6:])
         return state
 
@@ -237,6 +239,10 @@ class Plugin:
         script = os.path.join(PACKAGE, "install.sh")
         code, out = await asyncio.to_thread(_service, "uninstall", "bash", script, "--uninstall", timeout=300)
         return {"ok": code == 0, "log": out[-1500:]}
+
+    async def reset_xbox_adapter(self):
+        code, out = await asyncio.to_thread(_run, TOOL, "xone", "reset", timeout=60)
+        return {"ok": code == 0, "log": out}
 
     async def reboot(self):
         await asyncio.to_thread(_run, "systemctl", "reboot", timeout=30)

@@ -39,6 +39,18 @@ for w in /sys/bus/usb/devices/*/power/wakeup; do
 	echo enabled > "$w" 2> /dev/null
 done
 
+# Arm Xbox Wireless Adapters (official or clones such as Cipon via xone): disable autosuspend,
+# enable power/wakeup up to the PCIe bridge, and toggle matching /proc/acpi/wakeup entries.
+BC250_XONE_WAKE=1
+BC250_XONE_IDS=""
+# shellcheck source=/dev/null
+[ -r "$DIR/config" ] && . "$DIR/config"
+if [ "${BC250_XONE_WAKE:-1}" = 1 ] && [ -r "$DIR/xone-wake.py" ]; then
+	while IFS= read -r line; do
+		[ -n "$line" ] && log "$line"
+	done < <(timeout 10 python3 -B "$DIR/xone-wake.py" prepare --extra-ids "${BC250_XONE_IDS:-}" 2>> "$LOG" || true)
+fi
+
 # The image needs a swap device, and it must be memory: a zram device with no disk behind it. At this point
 # the system's own swap is normally off. One that is still on is taken only if it is such a device; a
 # partition of a disk never is (the image would be written to it, and a system set up to resume from that

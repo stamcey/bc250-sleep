@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Keep Xbox Wireless Adapters (official and clones such as Cipon) awake on USB
+# and armed for remote wake-up (Wake-on-Wireless via xone).
+ACTION=="add|bind", SUBSYSTEM=="usb", ATTR{idVendor}=="045e", ATTR{idProduct}=="02e6|02fe|02f9|091e", TEST=="power/control", ATTR{power/control}="on", TEST=="power/wakeup", ATTR{power/wakeup}="enabled"
+ACTION=="bind", SUBSYSTEM=="usb", DRIVER=="xone-dongle", TEST=="/etc/bc250-sleep/xone-wake.py", RUN+="/usr/bin/python3 -B /etc/bc250-sleep/xone-wake.py prepare --from-config --quiet"

@@ -43,7 +43,11 @@ jobs:
 
       - name: Python syntax
         shell: bash
-        run: python3 -m py_compile tools/*.py decky-plugin/main.py
+        run: python3 -m py_compile tools/*.py decky-plugin/main.py tests/*.py
+
+      - name: Unit tests
+        shell: bash
+        run: python3 -m unittest discover -s tests -v
 
   decky:
     name: Build the Decky plugin
@@ -80,7 +84,7 @@ jobs:
     name: Release bc250-sleep
     if: >-
       github.event_name == 'push' &&
-      github.repository_owner == 'superkeka'
+      github.repository_owner == 'stamcey'
     needs: [check, decky]
     runs-on: ubuntu-latest
     permissions:

@@ -18,6 +18,7 @@ interface State {
   hibernation: string;
   s3: string;
   modules: string;
+  xbox_adapter: string;
   log: string;
 }
 
@@ -40,6 +41,7 @@ const install = callable<[], Result>("install");
 const uninstall = callable<[], Result>("uninstall");
 const rebuild = callable<[], Result>("rebuild");
 const reboot = callable<[], void>("reboot");
+const resetXboxAdapter = callable<[], Result>("reset_xbox_adapter");
 const latestRelease = callable<[], Release>("latest_release");
 const installPlugin = callable<[url: string, tag: string], Result>("install_plugin");
 
@@ -287,6 +289,22 @@ function Content() {
             focusable
           />
         </PanelSectionRow>
+        {state.xbox_adapter && (
+          <PanelSectionRow>
+            <Field label="Xbox adapter" description={state.xbox_adapter} focusable />
+          </PanelSectionRow>
+        )}
+        {state.xbox_adapter && !state.xbox_adapter.includes("not detected") && (
+          <PanelSectionRow>
+            <ButtonItem
+              layout="below"
+              disabled={!!busy}
+              onClick={() => run("xone-reset", resetXboxAdapter, "Xbox adapter reset")}
+            >
+              {busy === "xone-reset" ? "Resetting..." : "Reset Xbox adapter"}
+            </ButtonItem>
+          </PanelSectionRow>
+        )}
       </PanelSection>
 
       <PanelSection title={`Version ${state.version || state.bundled}`}>

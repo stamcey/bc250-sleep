@@ -89,8 +89,36 @@ the plugin shows it and has a button to try again; by hand: `sudo /etc/bc250-sle
 ```sh
 sudo /etc/bc250-sleep/bc250-sleep mode s3        # or hibernate
 sudo /etc/bc250-sleep/bc250-sleep shutdown wake  # or default
+/etc/bc250-sleep/bc250-sleep xone status         # check Xbox Wireless Adapter wake state
+sudo /etc/bc250-sleep/bc250-sleep xone reset     # soft-reset the Xbox Wireless Adapter
 sudo ./install.sh --uninstall
 ```
+
+### Xbox Wireless Adapter (official / Cipon via `xone`)
+
+Plug the adapter into a **blue USB 3.0 port** (USB 2.0/1.1 ports cannot wake the board). When `xone` is
+loaded, `bc250-sleep` automatically detects the dongle (including third-party Cipon adapters), disables
+USB autosuspend, arms `power/wakeup` and matching `/proc/acpi/wakeup` entries before sleep and wakeable
+power-off, and recovers the adapter after resume if needed.
+
+Settings in `/etc/bc250-sleep/config`:
+
+- `BC250_XONE_WAKE=1` — enable Xbox Wireless Adapter arming and resume recovery (`0` disables it).
+- `BC250_XONE_RESET=auto` — `auto` (reset when unbound, de-authorized, or after an `xone`/`xHCI` resume
+  error), `always` (soft-reset on every wake — try this if the Elite Series 2 LED turns solid white after
+  wake without sending input), or `never`.
+- `BC250_XONE_RESET_DELAY=2` — seconds to wait for USB enumeration to settle after wake.
+- `BC250_XONE_IDS=""` — optional space-separated `VID:PID` pairs for clones not bound to `xone-dongle`.
+
+### CachyOS + GRUB notes (testing S3 and S4 without disk swap)
+
+- **S3 sleep** works without disk swap (`bc250-sleep mode s3`). On an 8-core-unlocked P3.00 board,
+  `install.sh` adds `nvme.poll_queues=1` to `/etc/default/grub` and rebuilds GRUB; reboot once before
+  testing. After S3 wake, the board runs on 6 cores until reboot.
+- **S4 wakeable power-off** (`bc250-sleep shutdown wake`) also works without disk swap because it writes
+  a throwaway image to zram (RAM). Note: because the Xbox adapter stores its firmware in RAM, S4 wake
+  only succeeds if standby 5V stays on the blue USB 3.0 port and the adapter keeps its WoW state.
+- Full session-saving S4 hibernation (`bc250-sleep mode hibernate`) requires a disk swap file/partition.
 
 Settings go into `/etc/bc250-sleep/config` (installed from `config.example` once). The log is
 `/var/lib/bc250-sleep/sleep.log`; lines from the kernel side carry `bc250_pm:` and `gfxcsb:`.
@@ -129,7 +157,7 @@ what might help.
 
 | Path | What it is |
 |---|---|
-| `bc250-sleep` | the sleep itself: `boot`, `status`, `mode`, `shutdown`, and a sleep when run without arguments |
+| `bc250-sleep` | the sleep itself: `boot`, `status`, `mode`, `shutdown`, `xone`, and a sleep when run without arguments |
 | `bc250-poweroff` | the power-off the gamepad can undo (`shutdown wake`) |
 | `bc250-update` | the compiler and build files, the modules for the running kernel, the S3 table: after a system update |
 | `install.sh` | install, update, `--uninstall` |
@@ -137,8 +165,9 @@ what might help.
 | `src/` | `bc250_pm`, the helper module |
 | `gfxcsb/` | the module that has amdgpu submit the gfx clear state again |
 | `acpi/` | the S3 table, source and compiled |
-| `systemd/` | the boot check, the run of `bc250-update` after it, and the drop-ins for `systemd-suspend.service` and `systemd-poweroff.service` |
-| `tools/` | `system.sh` (what differs between SteamOS, Bazzite and CachyOS), the BIOS option, the watchdog, the disk's kernel parameter, the ACPI archive, the offset of the GPU driver's flag |
+| `systemd/` | the boot check, the run of `bc250-update` after it, the `xone` udev rule, and the drop-ins for `systemd-suspend.service` and `systemd-poweroff.service` |
+| `tools/` | `system.sh` (what differs between SteamOS, Bazzite and CachyOS), the BIOS option, the watchdog, the disk's kernel parameter, the ACPI archive, the offset of the GPU driver's flag, `xone-wake.py` |
+| `tests/` | unit tests for `xone-wake.py` |
 | `decky-plugin/` | the Decky plugin: installs the package, and a menu for Sleep and Power Off |
 | `docs/` | how it works |
 
