@@ -1,6 +1,6 @@
 {
   "name": "bc250-sleep-decky",
-  "version": "1.2.5",
+  "version": "1.2.6",
   "description": "bc250-sleep from Game Mode: install it and pick what Sleep and Power Off do",
   "type": "module",
   "scripts": {
@@ -8,7 +8,7 @@
     "watch": "rollup -c -w"
   },
   "license": "GPL-2.0-only",
-  "repository": "https://github.com/superkeka/bc250-sleep",
+  "repository": "https://github.com/stamcey/bc250-sleep",
   "devDependencies": {
     "@decky/rollup": "^1.0.2",
     "@decky/ui": "^4.11.0",

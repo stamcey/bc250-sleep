@@ -20,6 +20,7 @@ POWEROFF_DROPIN=/etc/systemd/system/systemd-poweroff.service.d/bc250-sleep.conf
 OLD_WAKE_DROPIN=/etc/systemd/system/systemd-poweroff.service.d/bc250-wake.conf
 # The files in /etc that a SteamOS update keeps (it drops all others there).
 KEEP=/etc/atomic-update.conf.d/bc250-sleep.conf
+UDEV_RULE=/etc/udev/rules.d/90-bc250-xone-wake.rules
 LOG=$VAR/update.log
 # shellcheck source=tools/system.sh
 . "$HERE/tools/system.sh"
@@ -35,7 +36,8 @@ if [ "${1:-}" = --uninstall ]; then
 	if [ -x "$DIR/bc250-update" ]; then
 		"$DIR/bc250-update" acpi remove || echo "the S3 table could not be taken out of the ACPI archive"
 	fi
-	rm -f "$UNIT" "$UPDATE_UNIT" "$DROPIN" "$POWEROFF_DROPIN" "$KEEP"
+	rm -f "$UNIT" "$UPDATE_UNIT" "$DROPIN" "$POWEROFF_DROPIN" "$KEEP" "$UDEV_RULE"
+	udevadm control --reload-rules 2> /dev/null || true
 	[ ! -x "$DIR/nvme-param.sh" ] || "$DIR/nvme-param.sh" remove > /dev/null || echo "nvme.poll_queues=1 could not be removed"
 	unload
 	systemctl daemon-reload
@@ -59,11 +61,11 @@ install -m 644 "$HERE/gfxcsb/gfxcsb.c" "$HERE/gfxcsb/Makefile" "$DIR/gfxcsb/"
 install -m 644 "$HERE/tools/setvar.py" "$HERE/tools/wdt.py" "$HERE/tools/acpi-archive.py" \
 	"$HERE/tools/system.sh" "$HERE/acpi/SSDT-S3.aml" "$DIR/"
 [ -e /dev/watchdog ] || echo "note: no /dev/watchdog (driver sp5100_tco): S3 runs without the watchdog on the way back"
-install -m 755 "$HERE/tools/nvme-param.sh" "$HERE/tools/gfxcsb-offset.sh" "$DIR/"
+install -m 755 "$HERE/tools/nvme-param.sh" "$HERE/tools/gfxcsb-offset.sh" "$HERE/tools/xone-wake.py" "$DIR/"
 install -m 755 "$HERE/bc250-sleep" "$DIR/bc250-sleep.new"
 mv -f "$DIR/bc250-sleep.new" "$DIR/bc250-sleep"
 install -m 755 "$HERE/bc250-poweroff" "$HERE/bc250-update" "$DIR/"
-sys_label "$DIR/bc250-sleep" "$DIR/bc250-poweroff" "$DIR/bc250-update" "$DIR/"*.sh
+sys_label "$DIR/bc250-sleep" "$DIR/bc250-poweroff" "$DIR/bc250-update" "$DIR/xone-wake.py" "$DIR/"*.sh
 install -m 644 "$HERE/systemd/systemd-poweroff.conf" "$HERE/VERSION" "$DIR/"
 [ -e "$DIR/config" ] || install -m 644 "$HERE/config.example" "$DIR/config"
 # The sleep and the power-off are the user's choice once made; a first install takes S3 and the power-off
@@ -104,6 +106,9 @@ fi
 install -m 644 "$HERE/systemd/bc250-sleep-boot.service" "$UNIT"
 install -m 644 "$HERE/systemd/bc250-sleep-update.service" "$UPDATE_UNIT"
 install -D -m 644 "$HERE/systemd/systemd-suspend.conf" "$DROPIN"
+install -D -m 644 "$HERE/systemd/90-bc250-xone-wake.rules" "$UDEV_RULE"
+udevadm control --reload-rules 2> /dev/null || true
+udevadm trigger --subsystem-match=usb --action=add 2> /dev/null || true
 if [ -e "$OLD_WAKE_DROPIN" ]; then
 	rm -f "$OLD_WAKE_DROPIN"
 	rmmod bc250_wake 2> /dev/null || true
@@ -117,7 +122,7 @@ systemctl enable bc250-sleep-boot.service bc250-sleep-update.service > /dev/null
 # list (/usr/lib/rauc/atomic-update-keep.conf) has the systemd units, their links and drop-ins already.
 if [ "$SYS" = steamos ]; then
 	install -d -m 755 "$(dirname "$KEEP")"
-	printf '%s\n' "$DIR/**" '/etc/default/grub.d/bc250-*.cfg' > "$KEEP"
+	printf '%s\n' "$DIR/**" '/etc/default/grub.d/bc250-*.cfg' "$UDEV_RULE" > "$KEEP"
 fi
 # The check for this boot, so that the answer is known now.
 "$DIR/bc250-sleep" boot

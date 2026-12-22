@@ -40,3 +40,23 @@ back. Each step below adds one missing piece.
 path with an image nobody reads (in zram, nothing goes to the disk). The firmware then leaves USB armed,
 as after a hibernation, so the gamepad switches the board on; every start is a fresh boot. The power-off
 lasts some seconds longer than the system's own.
+
+## Xbox Wireless Adapter (official / Cipon via `xone`)
+
+Unlike a keyboard or Steam Controller dongle, the Xbox 2.4 GHz wireless adapter runs firmware uploaded
+to RAM by `xone` and arms Wake-on-Wireless (WoW) on its MT76 radio during suspend. `tools/xone-wake.py`
+and `systemd/90-bc250-xone-wake.rules` automate what `xone` needs around S3 sleep and S4 power-off:
+
+- **Auto-detection:** matches any USB device bound to `xone-dongle` (including third-party clones such
+  as Cipon even with non-Microsoft VID:PIDs), known Microsoft IDs (`045e:02e6`, `02fe`, `02f9`, `091e`),
+  or extra IDs listed in `BC250_XONE_IDS`.
+- **Pre-sleep / pre-poweroff arming (`prepare`):** turns USB autosuspend off (`power/control=on`), wakes
+  a runtime-suspended dongle so `xone_dongle_suspend()` runs fresh, enables `power/wakeup` along the full
+  path (`adapter -> hub -> root hub -> xHCI controller -> PCIe bridge`), and toggles matching disabled
+  entries in `/proc/acpi/wakeup`.
+- **Post-resume recovery (`resume`):** after S3 or S4 hibernation resume, waits for USB enumeration to
+  settle and soft-resets the adapter (`reauthorize -> port-cycle -> USBDEVFS_RESET`) if `BC250_XONE_RESET`
+  is `always`, or in `auto` mode when the device is de-authorized, unbound from `xone-dongle`, or the
+  kernel log since the sleep mark shows an `xone`/`xHCI` resume error. Wake chain and ACPI entries are
+  re-armed afterward.
+

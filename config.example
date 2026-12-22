@@ -19,3 +19,22 @@ BC250_STOP_USER_UNITS=""
 # (for example a service that enables more compute units than the chip starts with, or one that sets the
 # CPU's clock and voltage through the SMU: the firmware starts the cores at its own values after S3).
 BC250_RESTART_UNITS="bc250-cu-live-manager.service bc250-smu-oc.service"
+
+# Xbox Wireless Adapter (official Microsoft or third-party clones such as Cipon, via the xone driver).
+# BC250_XONE_WAKE=1 disables USB autosuspend on the adapter, arms power/wakeup along its USB/PCI path,
+# and enables matching /proc/acpi/wakeup entries before sleep and power-off.
+BC250_XONE_WAKE=1
+
+# Post-resume recovery when the controller reconnects (solid LED) but stops sending input:
+#   auto   reset only if unbound, de-authorized, or the kernel log shows an xone/xHCI resume error
+#   always soft-reset the adapter after every wake
+#   never  leave the adapter alone after wake
+BC250_XONE_RESET=auto
+
+# Seconds to wait for USB enumeration to settle after wake before checking/resetting the adapter.
+BC250_XONE_RESET_DELAY=2
+
+# Optional extra VID:PID pairs (space-separated, e.g. "1234:5678") for clones not bound to xone-dongle.
+# Adapters already bound to xone-dongle are detected automatically without listing them here.
+BC250_XONE_IDS=""
+

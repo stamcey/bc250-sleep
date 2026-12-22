@@ -10,6 +10,7 @@
 #   bc250-sleep shutdown [default|wake]     shows or sets the power-off: "wake" goes through the hibernation
 #                                path without an image to come back to, so a USB device such as the gamepad
 #                                can switch the board on again (bc250-poweroff)
+#   bc250-sleep xone [status|prepare|reset] inspect, arm, or soft-reset an Xbox Wireless Adapter (xone)
 #
 # Two sleeps, chosen by the file "mode" next to this script (BC250_SLEEP_MODE in the environment wins):
 #   hibernate  the running system goes to the swap file and the board powers off: 5-6 W at
@@ -50,11 +51,19 @@ AUDIO=0000:01:00.1
 #   BC250_STOP_UNITS       system services that talk to the card, stopped when the driver has to come off it
 #   BC250_STOP_USER_UNITS  the same among the user's services
 #   BC250_RESTART_UNITS    system services restarted after every wake-up, when they are enabled
+#   BC250_XONE_WAKE        1: disable autosuspend and arm wake for Xbox Wireless Adapters (xone)
+#   BC250_XONE_RESET       post-resume soft-reset mode: auto | always | never
+#   BC250_XONE_RESET_DELAY seconds to let USB settle after wake before checking/resetting
+#   BC250_XONE_IDS         optional extra VID:PID pairs for clone adapters not bound to xone-dongle
 BC250_USER=auto
 BC250_SPARE_CPUS=auto
 BC250_STOP_UNITS="cyan-skillfish-governor-smu.service bc250-cu-live-manager.service bc250-smu-oc.service coolercontrold.service"
 BC250_STOP_USER_UNITS=""
 BC250_RESTART_UNITS="bc250-cu-live-manager.service bc250-smu-oc.service"
+BC250_XONE_WAKE=1
+BC250_XONE_RESET=auto
+BC250_XONE_RESET_DELAY=2
+BC250_XONE_IDS=""
 # shellcheck source=/dev/null
 [ -r "$DIR/config" ] && . "$DIR/config"
 # shellcheck source=tools/system.sh
@@ -209,6 +218,28 @@ boot_check() {
 		echo "${why#; }" > "$RUN/why"
 		log "boot: no S3 sleep in this boot: ${why#; }"
 	fi
+	xone_prepare
+}
+
+# Xbox Wireless Adapter (official or clones such as Cipon, via xone): keep autosuspend off, arm
+# power/wakeup along the USB/PCI path, toggle matching /proc/acpi/wakeup entries, and recover after wake.
+xone_prepare() {
+	local line
+	[ "$BC250_XONE_WAKE" = 1 ] && [ -r "$DIR/xone-wake.py" ] || return 0
+	while IFS= read -r line; do
+		[ -n "$line" ] && log "$line"
+	done < <(timeout 10 python3 -B "$DIR/xone-wake.py" prepare --extra-ids "$BC250_XONE_IDS" 2>> "$LOG" || true)
+}
+xone_resume() {
+	local line
+	[ "$BC250_XONE_WAKE" = 1 ] && [ -r "$DIR/xone-wake.py" ] || return 0
+	while IFS= read -r line; do
+		[ -n "$line" ] && log "$line"
+	done < <(timeout 45 python3 -B "$DIR/xone-wake.py" resume --mode "$BC250_XONE_RESET" --delay "$BC250_XONE_RESET_DELAY" --extra-ids "$BC250_XONE_IDS" 2>> "$LOG" || true)
+}
+xone_status() {
+	[ -r "$DIR/xone-wake.py" ] || return 0
+	python3 -B "$DIR/xone-wake.py" status --extra-ids "$BC250_XONE_IDS" 2> /dev/null
 }
 
 case "${1:-}" in
@@ -227,9 +258,32 @@ status)
 		if [ -e "$RUN/keep" ]; then echo "S3 sleep: ready, the session goes through it"; else echo "S3 sleep: ready, the old way (the session is closed for it)"; fi
 	else echo "S3 sleep: off: $(cat "$RUN/why" 2> /dev/null || echo 'the boot check has not run')"
 	fi
+	xone_status
 	masked=$(sleep_masked)
 	[ -z "$masked" ] || echo "the Sleep button: does not get here: $masked masked (systemctl unmask $masked)"
 	exit 0
+	;;
+xone)
+	case "${2:-status}" in
+	status)
+		xone_status
+		exit $?
+		;;
+	prepare)
+		[ "$(id -u)" = 0 ] || { echo "run with sudo"; exit 1; }
+		python3 -B "$DIR/xone-wake.py" prepare --extra-ids "$BC250_XONE_IDS"
+		exit $?
+		;;
+	reset)
+		[ "$(id -u)" = 0 ] || { echo "run with sudo"; exit 1; }
+		python3 -B "$DIR/xone-wake.py" reset --extra-ids "$BC250_XONE_IDS"
+		exit $?
+		;;
+	*)
+		echo "usage: bc250-sleep xone [status|prepare|reset]"
+		exit 1
+		;;
+	esac
 	;;
 mode)
 	case "${2:-}" in
@@ -266,7 +320,7 @@ shutdown)
 	;;
 "") ;;
 *)
-	echo "usage: bc250-sleep [boot | status | mode [hibernate|s3] | shutdown [default|wake]]"
+	echo "usage: bc250-sleep [boot | status | mode [hibernate|s3] | shutdown [default|wake] | xone [status|prepare|reset]]"
 	exit 1
 	;;
 esac
@@ -346,6 +400,7 @@ usb_wake() {
 	for w in /sys/bus/usb/devices/*/power/wakeup; do
 		echo enabled > "$w" 2> /dev/null
 	done
+	xone_prepare
 }
 # The compositor's own switch for the screen: 1 turns the output off, 0 on again.
 screen_sleep() {
@@ -446,6 +501,7 @@ hibernate_sleep() {
 	screen_sleep 0 || log "the screen was not switched on"
 	sleep 1
 	kick
+	xone_resume
 	log "done: back from the hibernation $(($(date +%s) - t1)) s after it began, session $(systemctl is-active $DM), threads $(cat /sys/devices/system/cpu/online)"
 	return 0
 }
@@ -593,10 +649,12 @@ if [ "$KEEP" = 1 ]; then
 	kick
 	restart_units
 	driver_check
+	xone_resume
 	log "done: the driver stayed on the card, session $(systemctl is-active $DM), threads $(cat /sys/devices/system/cpu/online)"
 	exit "$STATUS"
 fi
 bring_back
+xone_resume
 
 # SteamOS answers display sessions that keep ending by setting Steam back to its first start: the login is
 # then gone from the registry, and the copy taken before the sleep goes back with Steam stopped.
